@@ -1,0 +1,288 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>公司請款單</title>
+<meta name="claude:search" content="公司請款單頁面。填寫請款項目與金額，自動加總，預覽確認後產生 PDF，並提醒把紙本交給財務。費用報銷、請款申請表。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 單欄手機優先：填寫 → 預覽 → 完成 */
+:root{--bg:#eef1f4;--card:#fff;--fg:#17222e;--mute:#5d6b79;--line:#d3dbe3;--accent:#1f5f8b;--on:#fff;--danger:#b3372f;--note:#fff1c2;--notefg:#5c4200}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10161d;--card:#19222c;--fg:#e8eef4;--mute:#9babba;--line:#31404f;--accent:#7bbbe8;--on:#0c1a26;--danger:#ff8a80;--note:#4a3a0a;--notefg:#ffe9a6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10161d;--card:#19222c;--fg:#e8eef4;--mute:#9babba;--line:#31404f;--accent:#7bbbe8;--on:#0c1a26;--danger:#ff8a80;--note:#4a3a0a;--notefg:#ffe9a6;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+main{max-width:36rem;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.15rem;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);min-width:0}
+input{width:100%;min-width:0;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:2px;min-height:44px}
+select{width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 6px;margin-top:2px;min-height:44px}
+#sig{display:block;width:100%;height:auto;aspect-ratio:3/1;background:#fff;border:2px dashed var(--line);border-radius:8px;touch-action:none;cursor:crosshair}
+#sig.bad{border-color:var(--danger)}
+tr.grp td{font-weight:700;background:#14396b;color:#fff;padding:9px 8px;border-top:8px solid var(--card);border-bottom:0}
+input.bad{border-color:var(--danger);border-width:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item .two{margin-top:10px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600}
+button{font:inherit;cursor:pointer;border-radius:8px;min-height:44px;padding:8px 16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+.del{color:var(--danger);border:0;background:none;min-height:36px;padding:4px 8px}
+.wide{width:100%}
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-variant-numeric:tabular-nums;margin:16px 0 12px}
+.total b{font-size:1.8rem;overflow-wrap:anywhere}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>button{flex:1}
+.err{color:var(--danger);min-height:1.5em;margin:8px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:.8rem;color:var(--mute)}
+td:last-child,th:last-child{text-align:right;white-space:nowrap}
+td:first-child{white-space:nowrap}
+.note{background:var(--note);color:var(--notefg);border-radius:10px;padding:14px;font-size:1.2rem;font-weight:700;margin:12px 0}
+.blank{min-height:34px;padding:2px 10px;font-size:.85rem;margin-top:6px}
+.seg{display:flex;gap:6px;margin:4px 0 8px}.seg button{flex:1;padding:8px 4px;font-size:.95rem}.seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+.undo{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+<main>
+<h1>請款單</h1>
+<p class="sub" id="step">1／3 填寫項目</p>
+
+<section id="edit">
+  <div class="card two">
+    <label>申請人<input id="name" autocomplete="name" placeholder="姓名"></label>
+    <div><label>申請日期<input id="date" type="date"></label><button type="button" class="blank" id="blankDate"></button></div>
+  </div>
+  <div id="items"></div>
+  <div class="card undo" id="undo" hidden><span>已刪除一筆</span><button id="undoBtn">復原</button></div>
+  <button class="wide" id="add">＋ 新增一筆</button>
+  <div class="total"><span id="count"></span><b id="sum"></b></div>
+  <p class="err" id="err" role="alert"></p>
+  <button class="primary wide" id="toPreview">預覽確認</button>
+</section>
+
+<section id="preview" hidden>
+  <div class="card">
+    <div class="head"><span>同類別內排序</span></div>
+    <div class="seg" role="group" aria-label="同類別內排序"><button data-sort="date">依日期</button><button data-sort="input">依輸入順序</button></div>
+  </div>
+  <div class="card">
+    <h2>請再檢查一次</h2>
+    <p id="who"></p>
+    <table><thead><tr><th>日期</th><th>項目</th><th>金額</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="total"><span>合計</span><b id="sum2"></b></div>
+  </div>
+  <div class="card">
+    <div class="head"><span>申請人簽名</span><button class="del" id="clearSig">清除重簽</button></div>
+    <canvas id="sig" width="900" height="300" aria-label="簽名板，用手指或滑鼠簽名"></canvas>
+    <p class="sub" style="margin:6px 0 0">用手指或滑鼠在框內簽名</p>
+  </div>
+  <p class="err" id="err2" role="alert"></p>
+  <div class="row"><button id="back">返回修改</button><button class="primary" id="confirm">確認，產生 PDF</button></div>
+</section>
+
+<section id="done" hidden>
+  <div class="card">
+    <h2>申請完成</h2>
+    <p>PDF 已做好。請下載或分享，再列印紙本。</p>
+    <div class="note">提醒：紙本要交給財務<br><span style="font-size:.95rem;font-weight:400">單據、發票請一起附上</span></div>
+    <div class="row"><button class="primary" id="dl">下載 PDF</button><button id="share" hidden>分享</button></div>
+    <p class="err" id="err3" role="status"></p>
+  </div>
+  <div class="row"><button id="back2">返回修改</button><button id="reset">開新的請款單</button></div>
+</section>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const blank=()=>({date:today(),desc:"",amt:""});
+let s=store.get("claim-draft")||{name:store.get("claim-name")||"",date:today(),items:[blank()]};
+let removed=null,pdf=null,downloads=null;
+const CATS=["交通","住宿","餐飲","材料工具","郵運費","辦公用品","雜支","其他"];
+const KEYS=[["郵運費",/郵|寄|運費|快遞|宅配|貨運|物流/],["交通",/高鐵|台鐵|臺鐵|火車|捷運|公車|客運|計程車|車資|車票|機票|船票|停車|油資|加油|過路|ETC|租車|uber/i],["住宿",/住宿|飯店|旅館|民宿|房費/],["餐飲",/餐|便當|飲料|咖啡|食|茶/],["材料工具",/材料|五金|工具|零件|耗材|螺絲|電線|管/],["辦公用品",/文具|影印|紙|辦公|墨水|碳粉/],["雜支",/雜支|雜項|清潔/]];
+const catOf=i=>i.cat==="辦公雜支"?"辦公用品":i.cat||(KEYS.find(k=>k[1].test(i.desc))||["其他"])[0];
+const labelOf=i=>catOf(i)==="其他"&&(i.other||"").trim()?"其他："+i.other.trim():catOf(i);
+/* 依類別歸列，同類內相同項目相鄰 */
+const baseGroups=()=>[...new Set([...s.items].sort((a,b)=>CATS.indexOf(catOf(a))-CATS.indexOf(catOf(b))||labelOf(a).localeCompare(labelOf(b),"zh-TW")).map(labelOf))].map(cat=>{const items=s.items.filter(i=>labelOf(i)===cat).sort((a,b)=>a.desc.trim().localeCompare(b.desc.trim(),"zh-TW")||a.date.localeCompare(b.date));return{cat,items,sum:items.reduce((a,i)=>a+Math.round(num(i.amt)*100),0)/100}}).filter(g=>g.items.length);
+const cents=list=>list.reduce((a,i)=>a+Math.round(num(i.amt)*100),0)/100;
+const order=()=>s.sort==="input"?"input":"date";
+/* 永遠依類別分組、逐筆列出；排序只影響組內。每類顯示小計 */
+const view=()=>baseGroups().map(g=>{const set=new Set(g.items),items=s.items.filter(i=>set.has(i));
+  if(order()==="date")items.sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999"));
+  return{...g,items,title:g.cat+"（"+g.items.length+" 筆）小計"}});
+if(window.claude&&window.claude.use){window.claude.use("downloads").then(d=>{downloads=d}).catch(()=>{})}
+const num=v=>{const n=Number(String(v).replace(/[,\s]/g,""));return String(v).trim()&&isFinite(n)?n:NaN};
+const total=()=>s.items.reduce((a,i)=>a+(Math.round(num(i.amt)*100)||0),0)/100;
+const money=n=>"NT$ "+n.toLocaleString("zh-TW",{maximumFractionDigits:2});
+const save=()=>store.set("claim-draft",s);
+function sums(){$("sum").textContent=money(total());$("count").textContent="合計（"+s.items.length+" 筆）"}
+function field(it,key,label,type){
+  const l=document.createElement("label"),i=document.createElement("input");
+  l.textContent=label;i.type=type;i.value=it[key];i.dataset.k=key;
+  if(key==="amt"){i.inputMode="decimal";i.placeholder="0"}
+  if(key==="desc")i.placeholder="例：高鐵票、五金材料";
+  i.oninput=()=>{it[key]=i.value;i.classList.remove("bad");if(key==="desc"&&!it.cat){const c=i.closest(".item");c.querySelector("select").value=catOf(it);c.querySelector(".other").hidden=catOf(it)!=="其他"}save();sums()};
+  l.append(i);return l;
+}
+/* 一鍵留空／填今天 */
+function blankBtn(btn,input,set){
+  const label=()=>btn.textContent=input.value?"留空不填":"填今天";
+  input.addEventListener("input",label);
+  btn.onclick=()=>{input.value=input.value?"":today();set(input.value);save();label()};label();
+}
+function render(){
+  $("items").replaceChildren(...s.items.map((it,n)=>{
+    const c=document.createElement("div");c.className="card item";
+    const h=document.createElement("div");h.className="head";h.textContent="第 "+(n+1)+" 筆";
+    const d=document.createElement("button");d.className="del";d.textContent="刪除";
+    d.onclick=()=>{removed={it,n};s.items.splice(n,1);if(!s.items.length)s.items.push(blank());$("undo").hidden=false;save();render()};
+    h.append(d);
+    const two=document.createElement("div");two.className="two";
+    const dw=document.createElement("div"),df=field(it,"date","消費日期","date"),bl=document.createElement("button");bl.type="button";bl.className="blank";
+    blankBtn(bl,df.querySelector("input"),v=>{it.date=v});dw.append(df,bl);
+    two.append(dw,field(it,"amt","金額（NT$）","text"));
+    const cl=document.createElement("label"),sel=document.createElement("select");cl.textContent="類別（自動判斷，可改）";
+    sel.append(...CATS.map(v=>new Option(v,v)));sel.value=catOf(it);
+    const ol=document.createElement("label"),oi=document.createElement("input");ol.className="other";ol.textContent="其他類別說明（自行輸入）";ol.style.marginTop="10px";oi.maxLength=12;oi.placeholder="例：規費";oi.value=it.other||"";oi.oninput=()=>{it.other=oi.value;save()};ol.append(oi);ol.hidden=sel.value!=="其他";
+    sel.onchange=()=>{it.cat=sel.value;ol.hidden=sel.value!=="其他";if(!ol.hidden)oi.focus();save()};cl.append(sel);cl.style.marginTop="10px";
+    c.append(h,field(it,"desc","項目","text"),two,cl,ol);return c;
+  }));
+  $("name").value=s.name;$("date").value=s.date;blankBtn($("blankDate"),$("date"),v=>{s.date=v});sums();
+}
+$("name").oninput=e=>{s.name=e.target.value;e.target.classList.remove("bad");store.set("claim-name",s.name);save()};
+$("date").addEventListener("input",e=>{s.date=e.target.value;save()});
+$("add").onclick=()=>{s.items.push(blank());$("undo").hidden=true;save();render();$("items").lastChild.querySelector('[data-k=desc]').focus()};
+$("undoBtn").onclick=()=>{if(!removed)return;const only=s.items.length===1&&!s.items[0].desc&&!s.items[0].amt;if(only)s.items=[];s.items.splice(removed.n,0,removed.it);removed=null;$("undo").hidden=true;save();render()};
+function show(id,step){for(const x of["edit","preview","done"])$(x).hidden=x!==id;$("step").textContent=step;scrollTo(0,0)}
+$("toPreview").onclick=()=>{
+  let bad=[];const mark=(el,ok)=>{el.classList.toggle("bad",!ok);if(!ok)bad.push(el)};
+  mark($("name"),s.name.trim());
+  [...$("items").children].forEach((c,n)=>{const it=s.items[n];
+    mark(c.querySelector('[data-k=desc]'),it.desc.trim());
+    mark(c.querySelector('[data-k=amt]'),num(it.amt)>0)});
+  $("err").textContent=bad.length?"紅框欄位還沒填好（金額要是大於 0 的數字）":"";
+  if(bad.length){bad[0].focus();return}
+  $("who").textContent="申請人："+s.name.trim()+"　申請日期："+(s.date||"（未填）");
+  renderPreview();
+  clearSig();
+  $("sum2").textContent=money(total());$("err2").textContent="";
+  show("preview","2／3 預覽確認");
+};
+function tr(cells,cls){
+  const r=document.createElement("tr");if(cls)r.className=cls;
+  for(const [v,span] of cells){const td=document.createElement("td");td.textContent=v;if(span)td.colSpan=span;r.append(td)}
+  return r;
+}
+const itemRow=i=>tr([[i.date?i.date.slice(5).replace("-","/"):"—"],[i.desc],[money(num(i.amt))]]);
+const subRow=g=>tr([[g.title,2],[money(g.sum)]],"grp");
+function renderPreview(){
+  document.querySelectorAll("[data-sort]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.sort===order()));
+  $("rows").replaceChildren(...view().flatMap(g=>[subRow(g),...g.items.map(itemRow)]));
+}
+document.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{s.sort=b.dataset.sort;save();renderPreview()});
+$("back").onclick=$("back2").onclick=()=>show("edit","1／3 填寫項目");
+
+/* 簽名板 */
+const sig=$("sig"),sx=sig.getContext("2d");let ink=null,last=null;
+function clearSig(){sx.clearRect(0,0,sig.width,sig.height);ink=null;last=null;sig.classList.remove("bad")}
+const pt=e=>{const r=sig.getBoundingClientRect();return[(e.clientX-r.left-sig.clientLeft)*sig.width/sig.clientWidth,(e.clientY-r.top-sig.clientTop)*sig.height/sig.clientHeight]};
+function stroke(a,b){sx.strokeStyle="#111";sx.lineWidth=6;sx.lineCap=sx.lineJoin="round";sx.beginPath();sx.moveTo(...a);sx.lineTo(...b);sx.stroke();
+  if(!ink)ink=[b[0],b[1],b[0],b[1],0];
+  ink=[Math.min(ink[0],a[0],b[0]),Math.min(ink[1],a[1],b[1]),Math.max(ink[2],a[0],b[0]),Math.max(ink[3],a[1],b[1]),ink[4]+Math.hypot(b[0]-a[0],b[1]-a[1])]}
+sig.onpointerdown=e=>{sig.setPointerCapture(e.pointerId);last=pt(e);sig.classList.remove("bad");$("err2").textContent=""};
+sig.onpointermove=e=>{if(!last)return;const p=pt(e);stroke(last,p);last=p};
+sig.onpointerup=sig.onpointercancel=()=>{last=null};
+$("clearSig").onclick=clearSig;
+
+/* PDF：用系統字型畫在畫布上（中文不會亂碼），再包成 A4 PDF */
+const W=1240,H=1754,M=90,LIMIT=1390,F='"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+function pages(){
+  const list=[];let c,x,y;
+  const font=(n,b)=>x.font=(b?"bold ":"")+n+"px "+F;
+  const text=(t,px,py,al)=>{x.textAlign=al||"left";x.fillText(t,px,py)};
+  const line=py=>{x.beginPath();x.moveTo(M,py);x.lineTo(W-M,py);x.stroke()};
+  function start(){
+    c=document.createElement("canvas");c.width=W;c.height=H;x=c.getContext("2d");list.push(c);
+    x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#000";x.strokeStyle="#999";x.lineWidth=2;
+    font(54,1);text("請款單",W/2,140,"center");
+    font(30);text("申請人："+s.name.trim(),M,230);text("申請日期："+(s.date||"　　　　　　"),W-M,230,"right");
+    y=300;font(28,1);text("消費日期",M,y);text("項目",M+230,y);text("金額",W-M,y,"right");line(y+18);y+=18;
+  }
+  function wrap(t,max){const out=[""];for(const ch of t){if(out[out.length-1]&&x.measureText(out[out.length-1]+ch).width>max)out.push("");out[out.length-1]+=ch}return out}
+  start();
+  function head(label,sum,room){
+    if(y+room>LIMIT)start();
+    y+=54;font(30,1);text(label,M,y);if(sum!==null)text(money(sum),W-M,y,"right");y+=16;line(y);
+  }
+  function item(i){
+    font(30);const ls=wrap(i.desc.trim(),620);
+    let k=0;
+    while(k<ls.length){
+      if(y+62>LIMIT){start();font(30)}
+      const part=ls.slice(k,k+Math.floor((LIMIT-y-20)/42));
+      y+=44;
+      if(k===0){text(i.date,M,y);text(money(num(i.amt)),W-M,y,"right")}
+      part.forEach((l,j)=>text(l,M+230,y+j*42));
+      y+=(part.length-1)*42+18;line(y);k+=part.length;
+    }
+  }
+  for(const g of view()){head(g.title,g.sum,190);g.items.forEach(item)}
+  font(40,1);text("合計（共 "+s.items.length+" 筆）",M,y+75);text(money(total()),W-M,y+75,"right");
+  font(30);["申請人","財務","主管"].forEach((n,j)=>{const px=M+j*370;x.beginPath();x.moveTo(px,1640);x.lineTo(px+320,1640);x.stroke();text(n+"簽名",px,1682)});
+  if(ink){const p=12,bx=Math.max(0,ink[0]-p),by=Math.max(0,ink[1]-p),bw=Math.min(sig.width,ink[2]+p)-bx,bh=Math.min(sig.height,ink[3]+p)-by,k=Math.min(320/bw,130/bh,1);
+    x.drawImage(sig,bx,by,bw,bh,M+(320-bw*k)/2,1636-bh*k,bw*k,bh*k)}
+  list.forEach((p,n)=>{c=p;x=p.getContext("2d");font(24);x.textAlign="center";x.fillText("第 "+(n+1)+"／"+list.length+" 頁",W/2,H-22)});
+  return list;
+}
+function makePdf(cs){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const put=d=>{if(typeof d==="string")d=enc.encode(d);parts.push(d);len+=d.length};
+  const obj=(n,body,stream)=>{off[n]=len;put(n+" 0 obj\n"+body);if(stream){put("\nstream\n");put(stream);put("\nendstream")}put("\nendobj\n")};
+  put("%PDF-1.4\n");
+  obj(1,"<</Type/Catalog/Pages 2 0 R>>");
+  obj(2,"<</Type/Pages/Count "+cs.length+"/Kids["+cs.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"]>>");
+  cs.forEach((c,i)=>{
+    const p=3+i*3,jpg=Uint8Array.from(atob(c.toDataURL("image/jpeg",0.92).split(",")[1]),a=>a.charCodeAt(0));
+    const draw="q 595 0 0 842 0 0 cm /I Do Q";
+    obj(p,"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I "+(p+2)+" 0 R>>>>/Contents "+(p+1)+" 0 R>>");
+    obj(p+1,"<</Length "+draw.length+">>",draw);
+    obj(p+2,"<</Type/XObject/Subtype/Image/Width "+W+"/Height "+H+"/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length "+jpg.length+">>",jpg);
+  });
+  const n=3+cs.length*3,xr=len;
+  put("xref\n0 "+n+"\n0000000000 65535 f \n");
+  for(let i=1;i<n;i++)put(String(off[i]).padStart(10,"0")+" 00000 n \n");
+  put("trailer\n<</Size "+n+"/Root 1 0 R>>\nstartxref\n"+xr+"\n%%EOF");
+  return new Blob(parts,{type:"application/pdf"});
+}
+const inClaude=()=>!!(window.claude&&window.claude.use);
+$("confirm").onclick=()=>{
+  if(!ink||ink[4]<80){sig.classList.add("bad");$("err2").textContent="請先在簽名框簽名";return}
+  try{
+    const name="請款單_"+s.name.trim().replace(/[\\/:*?"<>|]/g,"")+"_"+(s.date||today())+".pdf";
+    pdf={name,blob:makePdf(pages())};
+  }catch(e){$("err2").textContent="PDF 產生失敗，請再按一次";return}
+  let can=false;try{can=!inClaude()&&navigator.canShare&&navigator.canShare({files:[new File([pdf.blob],pdf.name,{type:"application/pdf"})]})}catch(e){}
+  $("share").hidden=!can;$("err3").textContent="";
+  show("done","3／3 完成");
+};
+$("dl").onclick=async()=>{
+  const msg=$("err3");msg.textContent="";
+  if(inClaude()){
+    if(!downloads){msg.textContent="這個檢視方式無法下載。請改用公司版網頁檔開啟。";return}
+    try{await downloads.save({filename:pdf.name,data:pdf.blob});msg.textContent="已下載"}
+    catch(e){msg.textContent=e.code==="declined"?"已取消下載":"下載沒有成功，請再試一次"}
+    return;
+  }
+  const u=URL.createObjectURL(pdf.blob),a=document.createElement("a");a.href=u;a.download=pdf.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+};
+$("share").onclick=async()=>{try{await navigator.share({files:[new File([pdf.blob],pdf.name,{type:"application/pdf"})],title:pdf.name})}catch(e){if(e.name!=="AbortError")$("err3").textContent="無法分享，請改用下載"}};
+let armed=false;
+$("reset").onclick=()=>{
+  const b=$("reset");
+  if(!armed){armed=true;b.textContent="再按一次清除本單";setTimeout(()=>{armed=false;b.textContent="開新的請款單"},4000);return}
+  armed=false;b.textContent="開新的請款單";s={name:s.name,date:today(),items:[blank()],sort:s.sort};pdf=null;removed=null;$("undo").hidden=true;save();render();show("edit","1／3 填寫項目");
+};
+render();
+})();
+</script>
+</body></html>
